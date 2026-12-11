@@ -1,4 +1,4 @@
-name: Android Kernel Build (custom script)
+name: Build A05m + SukiSU-Nova
 
 on:
   workflow_dispatch:
@@ -6,69 +6,101 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    
+
     steps:
-      - name: Checkout kernel source
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 1
-          ref: main
+    - name: Checkout source
+      uses: actions/checkout@v4
 
-      - name: Set up build environment
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            binutils git make bc bison openssl curl zip kmod cpio flex libelf-dev \
-            libssl-dev libtfm-dev libc6-dev device-tree-compiler ca-certificates \
-            python3 xz-utils aria2 build-essential ccache pigz parallel jq opam libpcre3-dev
+    - name: Integrate SukiSU-Nova (non-GKI / builtin)
+      run: |
+        set -e
+        # setup رسمی SukiSU-Nova برای non-GKI
+        curl -LSs "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/main/kernel/setup.sh" | bash -s nongki
+        # اگر nongki خطا داد، یکی از این‌ها را امتحان کن:
+        # bash -s builtin
+        # یا:
+        # curl -LSs "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/builtin/kernel/setup.sh" | bash -s builtin
+        ls -la KernelSU 2>/dev/null || ls -la KernelSU-Next 2>/dev/null || true
 
-      - name: Download toolchain
-        run: |
-          mkdir -p toolchain/clang/host/linux-x86
-          mkdir -p toolchain/gcc/linux-x86/aarch64
-          
-          aria2c -s16 -x16 https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android11-release/clang-r383902.tar.gz
-          mkdir -p toolchain/clang/host/linux-x86/clang-r383902
-          tar -C toolchain/clang/host/linux-x86/clang-r383902 -xzf clang-r383902.tar.gz
-          
-          git clone -b android11-release --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/aarch64/aarch64-linux-android-4.9 toolchain/gcc/linux-x86/aarch64/aarch64-linux-android-4.9
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y bc bison flex libssl-dev gcc g++ python3 \
+          libncurses5-dev ccache make git zip wget xz-utils \
+          device-tree-compiler libfdt-dev lld
 
-      - name: Build kernel
-        run: |
-          export CROSS_COMPILE=$(pwd)/toolchain/gcc/linux-x86/aarch64/aarch64-linux-android-4.9/bin/aarch64-linux-android-
-          export CC=$(pwd)/toolchain/clang/host/linux-x86/clang-r383092/bin/clang
-          export CLANG_TRIPLE=aarch64-linux-gnu-
-          export ARCH=arm64
+    - name: Prepare directories
+      run: mkdir -p toolchain/gcc toolchain/clang
 
-          export KCFLAGS=-w
-          export CONFIG_SECTION_MISMATCH_WARN_ONLY=y
-          export ANDROID_MAJOR_VERSION=r
+    - name: Download GCC toolchain
+      run: |
+        cd toolchain/gcc
+        wget -q https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz -O gcc.tar.xz
+        tar -xf gcc.tar.xz
 
-          mkdir -p out
-          
-          make -C $(pwd) O=$(pwd)/out a05m_defconfig
-          make -C $(pwd) O=$(pwd)/out -j$(nproc --all)
-          make -C $(pwd) O=$(pwd)/out -j$(nproc --all) dtbs
+    - name: Download Clang r383902
+      run: |
+        cd toolchain/clang
+        wget -q https://github.com/ravindu644/Android-Kernel-Tutorials/releases/download/toolchains/clang-r383902.tar.gz -O clang.tar.gz
+        mkdir -p host/linux-x86/clang-r383902
+        tar -xzf clang.tar.gz -C host/linux-x86/clang-r383902
 
-      - name: Collect DTB files
-        run: |
-          mkdir -p out/collected_dtbs
-          find out/arch/arm64/boot/dts/ -name "*.dtb*" -exec cp {} out/collected_dtbs/ \;
-      
-      - name: Check for output
-        run: |
-          if [ -f out/arch/arm64/boot/Image ]; then
-              echo "Build successful!"
-          else
-              echo "Build failed: Image not found"
-              exit 1
-          fi
+    - name: Build kernel
+      run: |
+        set -e
+        export ARCH=arm64
+        export KCFLAGS=-w
+        export CONFIG_SECTION_MISMATCH_WARN_ONLY=y
+        export CLANG_TRIPLE=aarch64-linux-gnu-
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: Kernel
-          path: |
-            out/arch/arm64/boot/Image
-            out/collected_dtbs/*.dtb
-          compression-level: 9
+        export GCC_BIN=$GITHUB_WORKSPACE/toolchain/gcc/arm-gnu-toolchain-14.2.rel1-x86_64-aarch64-none-linux-gnu/bin
+        export CLANG_BIN=$GITHUB_WORKSPACE/toolchain/clang/host/linux-x86/clang-r383902/bin
+        export PATH=$CLANG_BIN:$GCC_BIN:$PATH
+
+        export CROSS_COMPILE=$GCC_BIN/aarch64-none-linux-gnu-
+        export CC=$CLANG_BIN/clang
+
+        if [ -x "$CLANG_BIN/ld.lld" ]; then
+          export LD=$CLANG_BIN/ld.lld
+        else
+          export LD=ld.lld
+        fi
+        export AR=$CLANG_BIN/llvm-ar
+        export NM=$CLANG_BIN/llvm-nm
+        export OBJCOPY=$CLANG_BIN/llvm-objcopy
+        export OBJDUMP=$CLANG_BIN/llvm-objdump
+        export STRIP=$CLANG_BIN/llvm-strip
+        export READELF=$CLANG_BIN/llvm-readelf
+
+        # defconfig خود pushistik — نه Dani
+        make O=out a05m_defconfig
+
+        # اگر در .config گزینه‌های KSU هست، مطمئن شو روشن‌اند
+        if [ -x ./scripts/config ]; then
+          ./scripts/config --file out/.config --enable KSU || true
+          ./scripts/config --file out/.config --enable KSU_MANUAL_HOOK || true
+          ./scripts/config --file out/.config --disable KPROBES || true
+          # جلوگیری از duplicate accdet (اگر این درخت هم مثل Dani باشد)
+          ./scripts/config --file out/.config --disable SND_SOC_MT6357_ACCDET || true
+          ./scripts/config --file out/.config --disable SND_SOC_MT6359_ACCDET || true
+        fi
+
+        make O=out olddefconfig
+        make O=out -j$(nproc)
+
+        test -f out/arch/arm64/boot/Image
+
+    - name: Package Image
+      run: |
+        mkdir -p out_pkg
+        cp -v out/arch/arm64/boot/Image out_pkg/
+        ls -lh out_pkg/Image
+        cd out_pkg && zip -r9 kernel-a05m-sukisu.zip Image
+
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: a05m-sukisu-nova
+        path: |
+          out_pkg/Image
+          out_pkg/kernel-a05m-sukisu.zip
