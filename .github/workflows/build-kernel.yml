@@ -14,7 +14,7 @@ jobs:
     - name: Integrate KernelSU-Next v3.4.2
       run: |
         set -e
-        curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s v3.4.2
+        curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s legacy
         # اگر تگ v3.4.2 روی setup خطا داد، یکی از این‌ها را امتحان کن:
         # bash -s next
         # bash -s main
