@@ -11,15 +11,6 @@ jobs:
     - name: Checkout source
       uses: actions/checkout@v4
 
-    - name: Integrate KernelSU-Next v3.4.2
-      run: |
-        set -e
-        curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s legacy
-        # اگر تگ v3.4.2 روی setup خطا داد، یکی از این‌ها را امتحان کن:
-        # bash -s next
-        # bash -s main
-        ls -la KernelSU-Next 2>/dev/null || ls -la KernelSU 2>/dev/null || true
-
     - name: Install dependencies
       run: |
         sudo apt-get update
