@@ -1,4 +1,4 @@
-name: Build A05m + KSUN KPROBES
+name: Build push KSUN PROBES
 
 on:
   workflow_dispatch:
@@ -11,14 +11,10 @@ jobs:
     - name: Checkout source
       uses: actions/checkout@v4
 
-    - name: Integrate KernelSU-Next v3.4.2
+    - name: Integrate KernelSU-Next
       run: |
         set -e
         curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s legacy
-        # اگر تگ v3.4.2 روی setup خطا داد، یکی از این‌ها را امتحان کن:
-        # bash -s next
-        # bash -s main
-        ls -la KernelSU-Next 2>/dev/null || ls -la KernelSU 2>/dev/null || true
 
     - name: Install dependencies
       run: |
@@ -70,17 +66,25 @@ jobs:
         export STRIP=$CLANG_BIN/llvm-strip
         export READELF=$CLANG_BIN/llvm-readelf
 
-        # defconfig خود pushistik — نه Dani
-        make O=out a05m_defconfig
+        # defconfig رسمی A05m این درخت
+        make O=out rsuntk-a05m_defconfig
 
-        # اگر در .config گزینه‌های KSU هست، مطمئن شو روشن‌اند
+        # خاموش کردن Polly (clang استوک پشتیبانی نمی‌کند)
         if [ -x ./scripts/config ]; then
-          # حالت kprobes
-       ./scripts/config --file out/.config --enable KPROBES
-       ./scripts/config --file out/.config --enable KPROBE_EVENTS   # اگر موجود بود
-       ./scripts/config --file out/.config --disable KSU_MANUAL_HOOK
-# CONFIG_KSU=y را setup معمولاً می‌گذارد
-          # جلوگیری از duplicate accdet (اگر این درخت هم مثل Dani باشد)
+          ./scripts/config --file out/.config --disable POLLY 2>/dev/null || true
+          ./scripts/config --file out/.config --disable LLVM_POLLY 2>/dev/null || true
+          ./scripts/config --file out/.config --disable CC_POLLY 2>/dev/null || true
+        fi
+        # اگر فلگ‌ها از Makefile می‌آیند:
+        sed -i 's/-mllvm -polly[^ ]*//g' Makefile scripts/Makefile* 2>/dev/null || true
+        grep -RIl "polly" --include='Makefile*' --include='*.mk' . 2>/dev/null | while read -r f; do
+          sed -i -E 's/-mllvm -polly[^ ]*//g; s/-polly[^ ]*//g' "$f" || true
+        done
+
+        if [ -x ./scripts/config ]; then
+          ./scripts/config --file out/.config --enable KSU || true
+          ./scripts/config --file out/.config --enable KSU_MANUAL_HOOK || true
+          ./scripts/config --file out/.config --disable KPROBES || true
           ./scripts/config --file out/.config --disable SND_SOC_MT6357_ACCDET || true
           ./scripts/config --file out/.config --disable SND_SOC_MT6359_ACCDET || true
         fi
@@ -95,12 +99,12 @@ jobs:
         mkdir -p out_pkg
         cp -v out/arch/arm64/boot/Image out_pkg/
         ls -lh out_pkg/Image
-        cd out_pkg && zip -r9 kernel-a05m-sukisu.zip Image
+        (cd out_pkg && zip -r9 kernel-a05m-g85jdm-ksun.zip Image)
 
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:
-        name: a05m-sukisu-nova
+        name: a05m-g85jdm-ksun
         path: |
           out_pkg/Image
-          out_pkg/kernel-a05m-sukisu.zip
+          out_pkg/kernel-a05m-g85jdm-ksun.zip
