@@ -67,7 +67,7 @@ jobs:
         export READELF=$CLANG_BIN/llvm-readelf
 
         # defconfig رسمی A05m این درخت
-        make O=out rsuntk-a05m_defconfig
+        make O=out a05m_defconfig
 
         # خاموش کردن Polly (clang استوک پشتیبانی نمی‌کند)
         if [ -x ./scripts/config ]; then
