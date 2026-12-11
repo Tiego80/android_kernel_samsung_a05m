@@ -11,16 +11,14 @@ jobs:
     - name: Checkout source
       uses: actions/checkout@v4
 
-    - name: Integrate SukiSU-Nova (non-GKI / builtin)
+    - name: Integrate KernelSU-Next v3.4.2
       run: |
         set -e
-        # setup رسمی SukiSU-Nova برای non-GKI
-        curl -LSs "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/main/kernel/setup.sh" | bash -s nongki
-        # اگر nongki خطا داد، یکی از این‌ها را امتحان کن:
-        # bash -s builtin
-        # یا:
-        # curl -LSs "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/builtin/kernel/setup.sh" | bash -s builtin
-        ls -la KernelSU 2>/dev/null || ls -la KernelSU-Next 2>/dev/null || true
+        curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s v3.4.2
+        # اگر تگ v3.4.2 روی setup خطا داد، یکی از این‌ها را امتحان کن:
+        # bash -s next
+        # bash -s main
+        ls -la KernelSU-Next 2>/dev/null || ls -la KernelSU 2>/dev/null || true
 
     - name: Install dependencies
       run: |
