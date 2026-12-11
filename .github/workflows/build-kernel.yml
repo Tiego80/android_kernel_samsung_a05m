@@ -1,4 +1,4 @@
-name: Build A05m + SukiSU-Nova
+name: Build A05m + KSUN KPROBES
 
 on:
   workflow_dispatch:
@@ -10,6 +10,15 @@ jobs:
     steps:
     - name: Checkout source
       uses: actions/checkout@v4
+
+    - name: Integrate KernelSU-Next v3.4.2
+      run: |
+        set -e
+        curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s legacy
+        # اگر تگ v3.4.2 روی setup خطا داد، یکی از این‌ها را امتحان کن:
+        # bash -s next
+        # bash -s main
+        ls -la KernelSU-Next 2>/dev/null || ls -la KernelSU 2>/dev/null || true
 
     - name: Install dependencies
       run: |
@@ -66,9 +75,11 @@ jobs:
 
         # اگر در .config گزینه‌های KSU هست، مطمئن شو روشن‌اند
         if [ -x ./scripts/config ]; then
-          ./scripts/config --file out/.config --enable KSU || true
-          ./scripts/config --file out/.config --enable KSU_MANUAL_HOOK || true
-          ./scripts/config --file out/.config --disable KPROBES || true
+          # حالت kprobes
+       ./scripts/config --file out/.config --enable KPROBES
+       ./scripts/config --file out/.config --enable KPROBE_EVENTS   # اگر موجود بود
+       ./scripts/config --file out/.config --disable KSU_MANUAL_HOOK
+# CONFIG_KSU=y را setup معمولاً می‌گذارد
           # جلوگیری از duplicate accdet (اگر این درخت هم مثل Dani باشد)
           ./scripts/config --file out/.config --disable SND_SOC_MT6357_ACCDET || true
           ./scripts/config --file out/.config --disable SND_SOC_MT6359_ACCDET || true
